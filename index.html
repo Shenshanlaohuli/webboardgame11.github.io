@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>数字循环卡牌游戏</title>
+    <style>
+        :root {
+            --bg-color: #2e7d32;
+            --card-bg: #fff;
+            --card-text: #333;
+            --accent-color: #ffc107;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: white;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+        #game-container {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        /* 界面切换 */
+        .screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            width: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+        .active { display: flex; }
+
+        /* 开始界面 */
+        .btn-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        button {
+            padding: 15px 30px;
+            font-size: 18px;
+            cursor: pointer;
+            background: var(--accent-color);
+            border: none;
+            border-radius: 8px;
+            font-weight: bold;
+        }
+
+        /* 游戏主界面 */
+        #table-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 10px;
+        }
+        #info-bar {
+            background: rgba(0,0,0,0.3);
+            width: 100%;
+            padding: 5px 10px;
+            font-size: 14px;
+            display: flex;
+            justify-content: space-between;
+            box-sizing: border-box;
+        }
+        #played-cards-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+        }
+
+        /* 卡牌样式 */
+        .card {
+            width: 45px;
+            height: 65px;
+            background: var(--card-bg);
+            border: 1px solid #999;
+            border-radius: 5px;
+            color: var(--card-text);
+            position: relative;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.2);
+            display: flex;
+            justify-content: flex-start;
+            padding: 4px;
+            box-sizing: border-box;
+            font-weight: bold;
+            font-size: 16px;
+        }
+        .card.selected {
+            transform: translateY(-15px);
+            background: #e3f2fd;
+            border-color: #2196f3;
+        }
+
+        /* 手牌布局 */
+        #player-hand {
+            height: 180px;
+            width: 100%;
+            background: rgba(0,0,0,0.2);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 10px 0;
+            box-sizing: border-box;
+        }
+        .hand-row {
+            display: flex;
+            justify-content: center;
+            height: 75px;
+            width: 100%;
+            margin-bottom: 5px;
+        }
+        .hand-row .card {
+            margin-left: -25px; /* 重叠效果 */
+        }
+        .hand-row .card:first-child { margin-left: 0; }
+
+        /* 桌面出的牌 */
+        .trick-row {
+            display: flex;
+            margin-bottom: 10px;
+        }
+        .trick-row .card { margin-right: 5px; }
+
+        /* 控制按钮 */
+        .controls {
+            padding: 10px;
+            display: flex;
+            gap: 10px;
+        }
+
+        /* 结果界面 */
+        #win-screen h1 { color: var(--accent-color); }
+        .score-list { text-align: left; font-size: 20px; }
+
+        /* 状态提示 */
+        #status-msg {
+            color: var(--accent-color);
+            font-weight: bold;
+            height: 24px;
+            margin-bottom: 10px;
+        }
+
+        /* 其他玩家简化显示 */
+        #opponents {
+            display: flex;
+            justify-content: space-around;
+            width: 100%;
+            padding: 5px;
+        }
+        .opp-info {
+            background: rgba(0,0,0,0.5);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            text-align: center;
+        }
+        .opp-info.active-turn {
+            border: 2px solid var(--accent-color);
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- 开始界面 -->
+    <div id="start-screen" class="screen active">
+        <h1>数字循环游戏</h1>
+        <p>选择玩家人数</p>
+        <div class="btn-group">
+            <button onclick="startGame(3)">3人</button>
+            <button onclick="startGame(4)">4人</button>
+            <button onclick="startGame(5)">5人</button>
+            <button onclick="startGame(6)">6人</button>
+        </div>
+    </div>
+
+    <!-- 游戏界面 -->
+    <div id="play-screen" class="screen">
+        <div id="info-bar">
+            <span id="round-display">第 1/2 局</span>
+            <span id="turn-display">等待开始</span>
+        </div>
+        
+        <div id="opponents"></div>
+
+        <div id="table-area">
+            <div id="status-msg"></div>
+            <div id="played-cards-area"></div>
+        </div>
+
+        <div id="player-hand">
+            <div class="hand-row" id="hand-row-1"></div>
+            <div class="hand-row" id="hand-row-2"></div>
+        </div>
+
+        <div class="controls">
+            <button onclick="playMove()">出牌</button>
+            <button onclick="passTurn()" style="background:#888">不出</button>
+        </div>
+    </div>
+
+    <!-- 获胜界面 -->
+    <div id="win-screen" class="screen">
+        <h1>游戏结束</h1>
+        <div id="final-scores" class="score-list"></div>
+        <br>
+        <button onclick="location.reload()">回到主页</button>
+    </div>
+</div>
+
+<script>
+    // 游戏配置
+    const TOTAL_CARDS = 32;
+    const TOTAL_ROUNDS = 2;
+    
+    // 游戏状态
+    let state = {
+        playerCount: 0,
+        round: 1,
+        players: [], // { id, hand: [], score: 0, isBot: true }
+        currentPlayerIdx: 0,
+        trick: [], // 存储本轮出的所有组牌: {playerId, cards}
+        leadCardValue: null, // 起始牌的值，决定大小逻辑
+        passCount: 0,
+        gameEnded: false
+    };
+
+    function startGame(count) {
+        state.playerCount = count;
+        state.players = [];
+        for (let i = 0; i < count; i++) {
+            state.players.push({
+                id: i,
+                hand: [],
+                score: 0,
+                isBot: i !== 0 // 0号是玩家，其他是电脑
+            });
+        }
+        initRound();
+        showScreen('play-screen');
+    }
+
+    function initRound() {
+        // 创建并洗牌
+        let deck = Array.from({length: TOTAL_CARDS}, (_, i) => i + 1);
+        deck.sort(() => Math.random() - 0.5);
+
+        // 分牌
+        state.players.forEach(p => p.hand = []);
+        let pIdx = 0;
+        while (deck.length > 0) {
+            state.players[pIdx % state.playerCount].hand.push(deck.pop());
+            pIdx++;
+        }
+
+        // 排序手牌
+        state.players.forEach(p => p.hand.sort((a, b) => a - b));
+
+        // 找起始玩家 (拿到数字1的人)
+        state.currentPlayerIdx = state.players.findIndex(p => p.hand.includes(1));
+        state.trick = [];
+        state.leadCardValue = null;
+        state.passCount = 0;
+
+        renderAll();
+        checkBotTurn();
+    }
+
+    // 逻辑：计算在当前循环下的相对大小
+    // 如果起始牌是5，那么 5是最小(0), 4是最大(31)
+    function getRelativeValue(val, lead) {
+        return (val - lead + TOTAL_CARDS) % TOTAL_CARDS;
+    }
+
+    function renderAll() {
+        document.getElementById('round-display').innerText = `第 ${state.round}/${TOTAL_ROUNDS} 局`;
+        document.getElementById('turn-display').innerText = `轮到: ${state.currentPlayerIdx === 0 ? '你' : '玩家'+state.currentPlayerIdx}`;
+
+        // 渲染对手信息
+        const oppArea = document.getElementById('opponents');
+        oppArea.innerHTML = '';
+        state.players.forEach((p, i) => {
+            if (i === 0) return;
+            const div = document.createElement('div');
+            div.className = `opp-info ${i === state.currentPlayerIdx ? 'active-turn' : ''}`;
+            div.innerHTML = `P${i}<br>${p.hand.length}张<br>分:${p.score}`;
+            oppArea.appendChild(div);
+        });
+
+        // 渲染已出的牌
+        const table = document.getElementById('played-cards-area');
+        table.innerHTML = '';
+        state.trick.forEach(move => {
+            const row = document.createElement('div');
+            row.className = 'trick-row';
+            move.cards.forEach(c => {
+                const cardEl = createCardUI(c);
+                row.appendChild(cardEl);
+            });
+            table.appendChild(row);
+        });
+
+        // 渲染玩家手牌
+        const row1 = document.getElementById('hand-row-1');
+        const row2 = document.getElementById('hand-row-2');
+        row1.innerHTML = '';
+        row2.innerHTML = '';
+        
+        state.players[0].hand.forEach((card, index) => {
+            const cardEl = createCardUI(card, true);
+            cardEl.onclick = () => cardEl.classList.toggle('selected');
+            if (index < 10) row1.appendChild(cardEl);
+            else row2.appendChild(cardEl);
+        });
+    }
+
+    function createCardUI(num, selectable = false) {
+        const div = document.createElement('div');
+        div.className = 'card';
+        div.dataset.value = num;
+        div.innerText = num;
+        return div;
+    }
+
+    function getSelectedCards() {
+        return Array.from(document.querySelectorAll('#player-hand .card.selected'))
+                    .map(el => parseInt(el.dataset.value))
+                    .sort((a, b) => a - b);
+    }
+
+    // 验证出牌是否合法
+    function isValidMove(cards) {
+        if (cards.length === 0) return false;
+        
+        // 1. 检查是否是连续数字
+        const sorted = [...cards].sort((a,b) => a-b);
+        for(let i=0; i<sorted.length-1; i++) {
+            if (sorted[i+1] !== sorted[i] + 1) return false;
+        }
+
+        // 如果是起始出牌
+        if (state.trick.length === 0) return true;
+
+        // 2. 检查相对于上一手的强度
+        const lastMove = state.trick[state.trick.length - 1];
+        
+        // 张数必须 >= 上一家
+        if (cards.length < lastMove.cards.length) return false;
+
+        // 值必须大
+        // 规则：起始玩家打出的第一个数字最小。
+        const currentLead = state.leadCardValue;
+        const myPower = getRelativeValue(cards[0], currentLead);
+        const lastPower = getRelativeValue(lastMove.cards[0], currentLead);
+
+        return myPower > lastPower;
+    }
+
+    function playMove() {
+        if (state.currentPlayerIdx !== 0) return;
+        const selected = getSelectedCards();
+        if (isValidMove(selected)) {
+            executeMove(0, selected);
+        } else {
+            alert("不合法的出牌！必须是连续数字，且比上一家大，张数不少于上一家。");
+        }
+    }
+
+    function executeMove(playerId, cards) {
+        if (state.trick.length === 0) {
+            state.leadCardValue = cards[0];
+        }
+        
+        state.trick.push({playerId, cards});
+        const p = state.players[playerId];
+        p.hand = p.hand.filter(c => !cards.includes(c));
+        
+        state.passCount = 0;
+        
+        if (p.hand.length === 0) {
+            endRound(playerId);
+            return;
+        }
+
+        nextTurn();
+    }
+
+    function passTurn() {
+        if (state.trick.length === 0) {
+            alert("起始玩家必须出牌");
+            return;
+        }
+        state.passCount++;
+        
+        // 如果所有其他人都跳过了
+        if (state.passCount === state.playerCount - 1) {
+            resolveTrick();
+        } else {
+            nextTurn();
+        }
+    }
+
+    function nextTurn() {
+        state.currentPlayerIdx = (state.currentPlayerIdx + 1) % state.playerCount;
+        renderAll();
+        checkBotTurn();
+    }
+
+    function resolveTrick() {
+        const winnerIdx = state.trick[state.trick.length - 1].playerId;
+        const winner = state.players[winnerIdx];
+        
+        // 规则：最后打出牌的人弃掉他最后的牌，把桌面其他牌收到手上
+        const lastMove = state.trick.pop(); // 弃掉
+        state.trick.forEach(move => {
+            winner.hand.push(...move.cards);
+        });
+        winner.hand.sort((a,b) => a-b);
+
+        // 重置回合
+        state.trick = [];
+        state.passCount = 0;
+        state.leadCardValue = null;
+        state.currentPlayerIdx = winnerIdx;
+        
+        showStatus(`玩家 ${winnerIdx} 获得了桌面余牌并重新开始`);
+        setTimeout(() => {
+            renderAll();
+            checkBotTurn();
+        }, 1000);
+    }
+
+    function showStatus(msg) {
+        document.getElementById('status-msg').innerText = msg;
+    }
+
+    function checkBotTurn() {
+        const p = state.players[state.currentPlayerIdx];
+        if (!p.isBot || state.gameEnded) return;
+
+        setTimeout(() => {
+            // 简单的AI
+            if (state.trick.length === 0) {
+                // 起始随意出一张最小的
+                executeMove(p.id, [p.hand[0]]);
+            } else {
+                // 尝试找出一组能压过的牌
+                const lastMove = state.trick[state.trick.length - 1];
+                const lastPower = getRelativeValue(lastMove.cards[0], state.leadCardValue);
+                const targetLen = lastMove.cards.length;
+
+                let found = false;
+                // 简单尝试单张或同等长度的顺子
+                for (let i = 0; i < p.hand.length - targetLen + 1; i++) {
+                    let sub = p.hand.slice(i, i + targetLen);
+                    if (isValidMove(sub)) {
+                        executeMove(p.id, sub);
+                        found = true;
+                        break;
+                    }
+                }
+
+                if (!found) passTurn();
+            }
+        }, 1000);
+    }
+
+    function calculateScore(hand) {
+        if (hand.length === 0) return 0;
+        let score = 0;
+        let i = 0;
+        while (i < hand.length) {
+            let j = i;
+            while (j < hand.length - 1 && hand[j+1] === hand[j] + 1) {
+                j++;
+            }
+            let count = j - i + 1;
+            if (count === 1) {
+                score += 1;
+            } else {
+                score += (count * count);
+            }
+            i = j + 1;
+        }
+        return score;
+    }
+
+    function endRound(winnerIdx) {
+        state.players.forEach(p => {
+            p.score += calculateScore(p.hand);
+        });
+
+        if (state.round < TOTAL_ROUNDS) {
+            state.round++;
+            alert(`本局结束！玩家 ${winnerIdx} 胜出。开始第2局`);
+            initRound();
+        } else {
+            endGame();
+        }
+    }
+
+    function endGame() {
+        state.gameEnded = true;
+        const sorted = [...state.players].sort((a,b) => a.score - b.score);
+        const winScreen = document.getElementById('win-screen');
+        const scoreList = document.getElementById('final-scores');
+        
+        scoreList.innerHTML = sorted.map((p, i) => 
+            `<div>第${i+1}名: ${p.id === 0 ? '你' : '玩家'+p.id} - 分数: ${p.score}</div>`
+        ).join('');
+
+        showScreen('win-screen');
+    }
+
+    function showScreen(id) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+</script>
+
+</body>
+</html>
